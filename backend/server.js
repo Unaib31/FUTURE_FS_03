@@ -28,21 +28,7 @@ const app = express();
 // Connect to MongoDB
 connectDB();
 
-// --- Security Middleware ---
-app.use(helmet());
-app.use(mongoSanitize()); // Prevent NoSQL injection
-
-// --- Rate Limiting ---
-const limiter = rateLimit({
-  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
-  max: parseInt(process.env.RATE_LIMIT_MAX) || 100,
-  message: { success: false, message: 'Too many requests, please try again later.' },
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use('/api/', limiter);
-
-// --- CORS ---
+// --- CORS (Must be first so that rate-limit blocks and errors still receive CORS headers) ---
 const allowedOrigins = [
   'https://future-fs-03-mu-orpin.vercel.app',
   'http://localhost:5173',
@@ -64,6 +50,20 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
 }));
+
+// --- Security Middleware ---
+app.use(helmet());
+app.use(mongoSanitize()); // Prevent NoSQL injection
+
+// --- Rate Limiting ---
+const limiter = rateLimit({
+  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
+  max: parseInt(process.env.RATE_LIMIT_MAX) || 500, // Increased default to 500 to prevent premature blocks for active users
+  message: { success: false, message: 'Too many requests, please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/', limiter);
 
 // --- Body Parsing & Compression ---
 app.use(express.json({ limit: '10mb' }));
