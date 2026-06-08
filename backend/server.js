@@ -43,8 +43,24 @@ const limiter = rateLimit({
 app.use('/api/', limiter);
 
 // --- CORS ---
+const allowedOrigins = [
+  'https://future-fs-03-mu-orpin.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:3000'
+];
+
 app.use(cors({
-  origin: ['https://future-fs-03-mu-orpin.vercel.app', process.env.CLIENT_URL || 'http://localhost:5173', 'http://localhost:3000'],
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    const isAllowed = allowedOrigins.includes(origin) || 
+                      origin.endsWith('.vercel.app') || 
+                      /^http:\/\/localhost(:\d+)?$/.test(origin);
+    if (isAllowed) {
+      callback(null, true);
+    } else {
+      callback(null, false);
+    }
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
 }));
