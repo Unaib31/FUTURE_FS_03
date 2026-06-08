@@ -44,7 +44,7 @@ app.use('/api/', limiter);
 
 // --- CORS ---
 app.use(cors({
-  origin: [process.env.CLIENT_URL || 'http://localhost:5173', 'http://localhost:3000'],
+  origin: ['https://future-fs-03-mu-orpin.vercel.app', process.env.CLIENT_URL || 'http://localhost:5173', 'http://localhost:3000'],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
 }));
