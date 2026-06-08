@@ -28,7 +28,18 @@ const protect = async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'Account deactivated. Contact admin.' });
     }
 
+    // Legacy compatibility: ensure tenant context is always present.
+    if (!user.tenantId) {
+      user.tenantId = user._id;
+      await user.save({ validateBeforeSave: false });
+    }
+
     req.user = user;
+    if (!user.tenantId) {
+      return res.status(400).json({ success: false, message: 'Invalid tenant context' });
+    }
+
+    req.tenantId = user.tenantId;
     next();
   } catch (error) {
     logger.error(`Auth middleware error: ${error.message}`);

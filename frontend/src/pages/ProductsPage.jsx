@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { productAPI } from '../services/api';
 import { GST_RATES, formatCurrency } from '../utils/gst';
@@ -24,8 +24,44 @@ export default function ProductsPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
+  
+  const fileInputRef = useRef(null);
+  const [uploadingCSV, setUploadingCSV] = useState(false);
 
   const LIMIT = 20;
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    setUploadingCSV(true);
+    const formData = new FormData();
+    formData.append('csvFile', file);
+    try {
+      const res = await productAPI.uploadCSV(formData);
+      toast.success(res.data.message || 'CSV imported successfully!');
+      if (res.data.errors && res.data.errors.length > 0) {
+        toast.error(`${res.data.errors.length} rows had errors. Check console.`);
+        console.warn("CSV Import Errors:", res.data.errors);
+      }
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'CSV upload failed');
+    } finally {
+      setUploadingCSV(false);
+      e.target.value = null; // reset input
+    }
+  };
+
+  const downloadTemplate = () => {
+    const headers = "Name,Category,Barcode,MRP,Selling Price,GST Rate,Stock,Unit\nSample Item,Cleaning,123456789,100,95,18,50,pcs";
+    const blob = new Blob([headers], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'product_import_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -87,7 +123,16 @@ export default function ProductsPage() {
           <h1 style={{ fontSize:18, fontWeight:700 }}>📦 Product Management</h1>
           <p className="text-muted text-sm">{total} products in inventory</p>
         </div>
-        {canEdit && <button className="btn btn-primary" onClick={openAdd}>+ Add Product</button>}
+        {canEdit && (
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-outline" onClick={downloadTemplate} disabled={uploadingCSV}>📄 Template</button>
+            <button className="btn btn-forest" onClick={() => fileInputRef.current?.click()} disabled={uploadingCSV}>
+              {uploadingCSV ? 'Uploading...' : '📥 Import CSV'}
+            </button>
+            <input type="file" accept=".csv" ref={fileInputRef} style={{ display: 'none' }} onChange={handleFileUpload} />
+            <button className="btn btn-primary" onClick={openAdd}>+ Add Product</button>
+          </div>
+        )}
       </div>
 
       {/* Filters */}

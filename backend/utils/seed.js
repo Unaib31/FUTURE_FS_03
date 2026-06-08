@@ -518,10 +518,12 @@ const PRODUCTS = [
 ───────────────────────────────────────────────────────────── */
 const seed = async () => {
   await connectDB();
+  const tenantId = new mongoose.Types.ObjectId();
 
   // ── Users ──
   await User.deleteMany({});
   const admin = await User.create({
+    tenantId,
     name: "Admin User",
     email: "admin@store.com",
     password: "admin123",
@@ -530,6 +532,7 @@ const seed = async () => {
   });
   await User.create([
     {
+      tenantId,
       name: "Ravi Cashier",
       email: "staff@store.com",
       password: "staff123",
@@ -538,6 +541,7 @@ const seed = async () => {
       createdBy: admin._id,
     },
     {
+      tenantId,
       name: "Priya Manager",
       email: "staff2@store.com",
       password: "staff123",
@@ -546,6 +550,7 @@ const seed = async () => {
       createdBy: admin._id,
     },
     {
+      tenantId,
       name: "Audit Manager",
       email: "authority@store.com",
       password: "auth123",
@@ -558,7 +563,7 @@ const seed = async () => {
 
   // ── Products ──
   await Product.deleteMany({});
-  const withAdmin = PRODUCTS.map((pr) => ({ ...pr, createdBy: admin._id }));
+  const withAdmin = PRODUCTS.map((pr) => ({ ...pr, tenantId, createdBy: admin._id }));
   await Product.insertMany(withAdmin);
 
   // Category breakdown

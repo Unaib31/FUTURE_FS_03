@@ -11,13 +11,18 @@ exports.getDashboardStats = async (req, res, next) => {
 
     const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
 
+    const tenantFilter = { tenantId: req.tenantId };
+    if (req.user.role === 'staff') {
+      tenantFilter.createdBy = req.user._id;
+    }
+
     // Today's stats
     const [todayBills, monthBills, totalProducts, lowStockProducts, totalCustomers] = await Promise.all([
-      Bill.find({ createdAt: { $gte: startOfDay, $lte: endOfDay }, status: 'completed' }),
-      Bill.find({ createdAt: { $gte: startOfMonth }, status: 'completed' }),
-      Product.countDocuments({ isActive: true }),
-      Product.countDocuments({ isActive: true, $expr: { $lte: ['$stock', '$lowStockThreshold'] } }),
-      Customer.countDocuments(),
+      Bill.find({ ...tenantFilter, createdAt: { $gte: startOfDay, $lte: endOfDay }, status: 'completed' }),
+      Bill.find({ ...tenantFilter, createdAt: { $gte: startOfMonth }, status: 'completed' }),
+      Product.countDocuments({ tenantId: req.tenantId, isActive: true }), // Inventory is not staff-specific
+      Product.countDocuments({ tenantId: req.tenantId, isActive: true, $expr: { $lte: ['$stock', '$lowStockThreshold'] } }),
+      Customer.countDocuments({ tenantId: req.tenantId }), // Customers are shared
     ]);
 
     const todayRevenue = todayBills.reduce((s, b) => s + b.grandTotal, 0);
@@ -39,7 +44,7 @@ exports.getDashboardStats = async (req, res, next) => {
 
     const revenueData = await Promise.all(
       last7Days.map(async ({ start, end, label }) => {
-        const bills = await Bill.find({ createdAt: { $gte: start, $lte: end }, status: 'completed' });
+        const bills = await Bill.find({ ...tenantFilter, createdAt: { $gte: start, $lte: end }, status: 'completed' });
         return {
           date: label,
           revenue: bills.reduce((s, b) => s + b.grandTotal, 0),
@@ -57,12 +62,27 @@ exports.getDashboardStats = async (req, res, next) => {
 
     // Top selling products (this month)
     const topProducts = await Bill.aggregate([
-      { $match: { createdAt: { $gte: startOfMonth }, status: 'completed' } },
+      { $match: { ...tenantFilter, createdAt: { $gte: startOfMonth }, status: 'completed' } },
       { $unwind: '$items' },
       { $group: { _id: '$items.productName', totalQty: { $sum: '$items.quantity' }, totalRevenue: { $sum: '$items.totalAmount' } } },
       { $sort: { totalQty: -1 } },
       { $limit: 5 },
     ]);
+
+    // Staff Performance (this month, admin/authority only)
+    let staffPerformance = [];
+    if (req.user.role !== 'staff') {
+      const staffAgg = await Bill.aggregate([
+        { $match: { tenantId: req.tenantId, createdAt: { $gte: startOfMonth }, status: 'completed' } },
+        { $group: { _id: '$staffName', bills: { $sum: 1 }, revenue: { $sum: '$grandTotal' } } },
+        { $sort: { revenue: -1 } }
+      ]);
+      staffPerformance = staffAgg.map(sp => ({
+        name: sp._id || 'Unknown',
+        bills: sp.bills,
+        revenue: sp.revenue
+      }));
+    }
 
     res.json({
       success: true,
@@ -82,6 +102,7 @@ exports.getDashboardStats = async (req, res, next) => {
       revenueData,
       paymentBreakdown,
       topProducts,
+      staffPerformance,
     });
   } catch (error) {
     next(error);

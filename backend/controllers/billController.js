@@ -15,7 +15,7 @@ exports.createBill = async (req, res, next) => {
 
     // Fetch all products and validate stock
     const productIds = items.map(i => i.productId);
-    const products = await Product.find({ _id: { $in: productIds }, isActive: true });
+    const products = await Product.find({ _id: { $in: productIds }, tenantId: req.tenantId, isActive: true });
 
     const productMap = {};
     products.forEach(p => { productMap[p._id.toString()] = p; });
@@ -59,15 +59,16 @@ exports.createBill = async (req, res, next) => {
     // Handle customer
     let customerId = null;
     if (customerPhone) {
-      let customer = await Customer.findOne({ phone: customerPhone });
+      let customer = await Customer.findOne({ tenantId: req.tenantId, phone: customerPhone });
       if (!customer) {
-        customer = await Customer.create({ name: customerName, phone: customerPhone });
+        customer = await Customer.create({ tenantId: req.tenantId, name: customerName, phone: customerPhone });
       }
       customerId = customer._id;
     }
 
     // Create the bill
     const bill = await Bill.create({
+      tenantId: req.tenantId,
       items: calculated.items,
       customer: customerId,
       customerName,
@@ -93,13 +94,13 @@ exports.createBill = async (req, res, next) => {
     // Deduct stock for all items (bulk update)
     await Promise.all(
       stockUpdates.map(({ id, quantity }) =>
-        Product.findByIdAndUpdate(id, { $inc: { stock: -quantity } })
+        Product.findOneAndUpdate({ _id: id, tenantId: req.tenantId }, { $inc: { stock: -quantity } })
       )
     );
 
     // Update customer stats
     if (customerId) {
-      await Customer.findByIdAndUpdate(customerId, {
+      await Customer.findOneAndUpdate({ _id: customerId, tenantId: req.tenantId }, {
         $inc: { totalPurchases: 1, totalSpent: calculated.grandTotal },
         lastVisit: new Date(),
         $push: { bills: bill._id },
@@ -118,7 +119,7 @@ exports.createBill = async (req, res, next) => {
 exports.getBills = async (req, res, next) => {
   try {
     const { page = 1, limit = 20, startDate, endDate, paymentMode, status, search } = req.query;
-    const filter = {};
+    const filter = { tenantId: req.tenantId };
 
     if (startDate || endDate) {
       filter.createdAt = {};
@@ -165,7 +166,7 @@ exports.getBills = async (req, res, next) => {
 // GET /api/bills/:id
 exports.getBill = async (req, res, next) => {
   try {
-    const bill = await Bill.findById(req.params.id)
+    const bill = await Bill.findOne({ _id: req.params.id, tenantId: req.tenantId })
       .populate('customer', 'name phone email')
       .populate('createdBy', 'name email');
 
@@ -179,7 +180,7 @@ exports.getBill = async (req, res, next) => {
 // POST /api/bills/:id/cancel
 exports.cancelBill = async (req, res, next) => {
   try {
-    const bill = await Bill.findById(req.params.id);
+    const bill = await Bill.findOne({ _id: req.params.id, tenantId: req.tenantId });
     if (!bill) return res.status(404).json({ success: false, message: 'Bill not found' });
     if (bill.status !== 'completed') {
       return res.status(400).json({ success: false, message: 'Bill already cancelled.' });
@@ -192,7 +193,7 @@ exports.cancelBill = async (req, res, next) => {
     // Restore stock
     await Promise.all(
       bill.items.map(item =>
-        Product.findByIdAndUpdate(item.product, { $inc: { stock: item.quantity } })
+        Product.findOneAndUpdate({ _id: item.product, tenantId: req.tenantId }, { $inc: { stock: item.quantity } })
       )
     );
 

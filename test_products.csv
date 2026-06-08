@@ -1,0 +1,4 @@
+Name,Category,Barcode,MRP,Selling Price,GST Rate,Stock,Unit
+Testing Product 1,Snacks,100100100,50,45,5,100,pcs
+Testing Product 2,Beverages,200200200,30,28,12,50,L
+Testing Product 3,Cleaning,,120,110,18,25,kg

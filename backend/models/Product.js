@@ -4,6 +4,11 @@ const mongoose = require('mongoose');
 const GST_RATES = [0, 5, 12, 18, 28];
 
 const productSchema = new mongoose.Schema({
+  tenantId: {
+    type: mongoose.Schema.Types.ObjectId,
+    required: true,
+    index: true,
+  },
   name: {
     type: String,
     required: [true, 'Product name is required'],
@@ -19,7 +24,6 @@ const productSchema = new mongoose.Schema({
   },
   barcode: {
     type: String,
-    unique: true,
     sparse: true, // Allows multiple null values (not all products have barcodes)
     trim: true,
   },
@@ -78,6 +82,14 @@ productSchema.virtual('basePrice').get(function () {
 });
 
 // Indexes for fast search
+productSchema.index(
+  { tenantId: 1, barcode: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { barcode: { $type: 'string' } },
+  }
+);
+productSchema.index({ tenantId: 1, isActive: 1 });
 productSchema.index({ name: 'text', barcode: 'text' });
 productSchema.index({ category: 1 });
 productSchema.index({ stock: 1 });

@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import { dashboardAPI } from '../services/api';
 import { formatCurrency } from '../utils/gst';
+import { useAuth } from '../context/AuthContext';
 
 const PAYMENT_COLORS = { cash: '#1E6B45', upi: '#E8652A', card: '#2563EB', credit: '#D97706' };
 
 const DashboardPage = () => {
+  const { user, hasRole } = useAuth();
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -126,6 +128,35 @@ const DashboardPage = () => {
           <div className="empty-state" style={{ padding: 32 }}><p>No sales data yet</p></div>
         )}
       </div>
+
+      {/* Staff Performance (Admin/Authority Only) */}
+      {stats.staffPerformance && stats.staffPerformance.length > 0 && (
+        <div className="card" style={{ marginTop: 24 }}>
+          <div className="card-title">👨‍💼 Staff Performance (This Month)</div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Staff Name</th>
+                  <th>Bills Created</th>
+                  <th>Revenue Generated</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.staffPerformance.map((sp, i) => (
+                  <tr key={sp.name + i}>
+                    <td><span style={{ fontWeight: 700, color: 'var(--muted)' }}>{i + 1}</span></td>
+                    <td style={{ fontWeight: 600 }}>{sp.name}</td>
+                    <td className="font-mono">{sp.bills}</td>
+                    <td className="font-mono" style={{ color: 'var(--forest)' }}>{formatCurrency(sp.revenue)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

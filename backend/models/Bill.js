@@ -23,9 +23,13 @@ const billItemSchema = new mongoose.Schema({
 }, { _id: false });
 
 const billSchema = new mongoose.Schema({
+  tenantId: {
+    type: mongoose.Schema.Types.ObjectId,
+    required: true,
+    index: true,
+  },
   billNumber: {
     type: String,
-    unique: true,
     required: true,
   },
   items: [billItemSchema],
@@ -78,13 +82,27 @@ billSchema.pre('validate', async function (next) {
   if (!this.billNumber) {
     const today = new Date();
     const dateStr = today.toISOString().slice(0, 10).replace(/-/g, '');
-    const count = await mongoose.model('Bill').countDocuments();
-    this.billNumber = `BILL-${dateStr}-${String(count + 1).padStart(4, '0')}`;
+
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const count = await mongoose.model('Bill').countDocuments({
+      tenantId: this.tenantId,
+      createdAt: { $gte: startOfDay, $lte: endOfDay }
+    });
+
+    this.billNumber = `BILL-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
   }
+
   next();
 });
 
 // Indexes for queries and reports
+billSchema.index({ tenantId: 1, billNumber: 1 }, { unique: true });
+billSchema.index({ tenantId: 1, createdAt: -1 });
 billSchema.index({ createdAt: -1 });
 billSchema.index({ billNumber: 1 });
 billSchema.index({ customer: 1 });

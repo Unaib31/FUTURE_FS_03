@@ -1,6 +1,11 @@
 const mongoose = require('mongoose');
 
 const customerSchema = new mongoose.Schema({
+  tenantId: {
+    type: mongoose.Schema.Types.ObjectId,
+    required: true,
+    index: true,
+  },
   name: {
     type: String,
     trim: true,
@@ -10,7 +15,6 @@ const customerSchema = new mongoose.Schema({
     type: String,
     trim: true,
     match: [/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number'],
-    unique: true,
     sparse: true,
   },
   email: { type: String, trim: true, lowercase: true },
@@ -21,7 +25,14 @@ const customerSchema = new mongoose.Schema({
   bills: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Bill' }],
 }, { timestamps: true });
 
-customerSchema.index({ phone: 1 });
+customerSchema.index(
+  { tenantId: 1, phone: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { phone: { $type: 'string' } },
+  }
+);
+customerSchema.index({ tenantId: 1, lastVisit: -1 });
 customerSchema.index({ name: 'text' });
 
 module.exports = mongoose.model('Customer', customerSchema);

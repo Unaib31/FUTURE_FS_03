@@ -9,7 +9,7 @@ router.use(protect);
 router.get('/', async (req, res, next) => {
   try {
     const { search, page = 1, limit = 20 } = req.query;
-    const filter = {};
+    const filter = { tenantId: req.tenantId };
     if (search) {
       filter.$or = [
         { phone: { $regex: search, $options: 'i' } },
@@ -28,7 +28,7 @@ router.get('/', async (req, res, next) => {
 // GET /api/customers/:id with bill history
 router.get('/:id', async (req, res, next) => {
   try {
-    const customer = await Customer.findById(req.params.id).populate({
+    const customer = await Customer.findOne({ _id: req.params.id, tenantId: req.tenantId }).populate({
       path: 'bills',
       select: 'billNumber grandTotal paymentMode createdAt status',
       options: { sort: { createdAt: -1 }, limit: 20 },

@@ -11,6 +11,7 @@ exports.getGSTR1 = async (req, res, next) => {
     const endDate = new Date(year, mon, 0, 23, 59, 59);
 
     const bills = await Bill.find({
+      tenantId: req.tenantId,
       createdAt: { $gte: startDate, $lte: endDate },
       status: 'completed',
     });
@@ -71,7 +72,7 @@ exports.getGSTR1 = async (req, res, next) => {
 exports.getSalesReport = async (req, res, next) => {
   try {
     const { startDate, endDate } = req.query;
-    const filter = { status: 'completed' };
+    const filter = { tenantId: req.tenantId, status: 'completed' };
 
     if (startDate) filter.createdAt = { $gte: new Date(startDate) };
     if (endDate) filter.createdAt = { ...filter.createdAt, $lte: new Date(endDate) };

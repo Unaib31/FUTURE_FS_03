@@ -1,10 +1,11 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const { validationResult } = require('express-validator');
 const User = require('../models/User');
 const logger = require('../utils/logger');
 
-const signToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRE || '7d' });
+const signToken = (id, tenantId) => {
+  return jwt.sign({ id, tenantId }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRE || '7d' });
 };
 
 // POST /api/auth/register
@@ -22,7 +23,13 @@ exports.register = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'Only admins can create this role.' });
     }
 
+    if (!req.user?.tenantId) {
+      return res.status(400).json({ success: false, message: 'Invalid tenant context' });
+    }
+
+    const tenantId = req.user.tenantId;
     const user = await User.create({
+      tenantId,
       name,
       email,
       password,
@@ -31,13 +38,13 @@ exports.register = async (req, res, next) => {
       createdBy: req.user?._id,
     });
 
-    const token = signToken(user._id);
+    const token = signToken(user._id, user.tenantId);
     logger.info(`New user registered: ${email} (${role || 'staff'})`);
 
     res.status(201).json({
       success: true,
       token,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role },
+      user: { id: user._id, tenantId: user.tenantId, name: user.name, email: user.email, role: user.role },
     });
   } catch (error) {
     next(error);
@@ -62,17 +69,22 @@ exports.login = async (req, res, next) => {
       return res.status(401).json({ success: false, message: 'Account is deactivated.' });
     }
 
+    // Backfill tenant for legacy single-tenant users.
+    if (!user.tenantId) {
+      user.tenantId = user._id;
+    }
+
     // Update last login
     user.lastLogin = new Date();
     await user.save({ validateBeforeSave: false });
 
-    const token = signToken(user._id);
+    const token = signToken(user._id, user.tenantId);
     logger.info(`User logged in: ${email}`);
 
     res.json({
       success: true,
       token,
-      user: { id: user._id, name: user.name, email: user.email, role: user.role, phone: user.phone },
+      user: { id: user._id, tenantId: user.tenantId, name: user.name, email: user.email, role: user.role, phone: user.phone },
     });
   } catch (error) {
     next(error);
@@ -92,7 +104,7 @@ exports.getMe = async (req, res, next) => {
 // GET /api/auth/users (admin only)
 exports.getUsers = async (req, res, next) => {
   try {
-    const users = await User.find().sort('-createdAt');
+    const users = await User.find({ tenantId: req.tenantId }).sort('-createdAt');
     res.json({ success: true, count: users.length, users });
   } catch (error) {
     next(error);
@@ -102,7 +114,7 @@ exports.getUsers = async (req, res, next) => {
 // PUT /api/auth/users/:id/toggle (admin only)
 exports.toggleUser = async (req, res, next) => {
   try {
-    const user = await User.findById(req.params.id);
+    const user = await User.findOne({ _id: req.params.id, tenantId: req.user.tenantId });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
     user.isActive = !user.isActive;
